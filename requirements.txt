@@ -1,0 +1,12 @@
+Flask
+Flask-SQLAlchemy
+sqlalchemy
+PyMySQL
+python-dotenv
+gunicorn
+boto3
+requests
+sentry-sdk
+pandas
+geopandas
+maplibre

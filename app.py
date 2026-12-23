@@ -1,0 +1,529 @@
+import json
+
+from flask import Flask, render_template, request, url_for, redirect
+from flask_sqlalchemy import SQLAlchemy
+import dotenv, os, colorsys, pymysql, json
+from maplibre.sources import GeoJSONSource
+from werkzeug.middleware.proxy_fix import ProxyFix
+import pandas as pd
+import geopandas as gpd
+from maplibre import Map, MapOptions, Layer, LayerType
+from maplibre.basemaps import OpenFreeMap
+from maplibre.sources import GeoJSONSource
+from shapely.wkt import loads
+
+db = SQLAlchemy()
+dotenv.load_dotenv()
+app = Flask(__name__)
+app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_port=1, x_prefix=1)
+app.config['DEBUG'] = os.environ.get('DEV_ENV', "DEV") == "DEV"
+app.config['SERVER_NAME'] = os.getenv('SERVER_NAME', 'localhost:3000')
+app.config['SECRET_KEY'] = os.getenv('SECRET_KEY', 'beepboopbeepbeepblop')
+if app.config['DEBUG']:
+    print("[startup] Running in DEBUG mode")
+    os.environ['OAUTHLIB_INSECURE_TRANSPORT'] = '1'
+
+# Set up the database connection
+DB_HOST = os.getenv('DB_HOST')
+DB_USER = os.getenv('DB_USER')
+DB_PASS = os.getenv('DB_PASS')
+DB_NAME = os.getenv('DB_NAME')
+# if os.environ.get('DEV_ENV', "DEV") == "DEV":
+#     DB_NAME = DB_NAME + "_dev"
+app.config['SQLALCHEMY_DATABASE_URI'] = f'mysql+pymysql://{DB_USER}:{DB_PASS}@{DB_HOST}/{DB_NAME}'
+app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
+db.init_app(app)
+
+all_trees_df = pd.DataFrame()
+tree_species = []
+
+class Tree(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    species = db.Column(db.String(100), nullable=False, unique=True)
+
+@app.route('/')
+def map_view():
+    return render_template('map.html')
+
+@app.route('/rare/<int:count>')
+def rare(count):
+    if count < 1:
+        count = 1
+    elif count > 9:
+        count = 9
+    return render_template('rare.html', count=str(count))
+
+def prep_trees():
+    df = pd.read_csv('trees.csv', engine="python")
+    df[['Genus', 'Species']] = df['GenusSpecies'].str.split(' - ', expand=True)
+    df = df[['OBJECTID', 'Species', 'Location']]
+    df['Species'] = df['Species'].str.lower()
+    df['Species'] = df['Species'].str.replace(r'[^a-z ]', '', regex=True)
+    df['Species'] = df['Species'].str.strip()
+    df = df[df['Species'] != 'unknown']
+    df = df[df['Species'] != 'nan']
+    df = df[df['Species'].notnull()]
+    df = df[df['Species'].notna()]
+    global all_trees_df
+    global tree_species
+    all_trees_df = df
+    tree_species = df['Species'].unique().tolist()
+    tree_species = [str(species) for species in tree_species]
+    tree_species.sort()
+
+def get_found_species():
+    global all_trees_df
+    found = Tree.query.all()
+    found = [str(tree.species) for tree in found]
+    found.sort()
+    return found
+
+@app.route('/collect')
+def collect_tree():
+    global tree_species
+    found_species = get_found_species()
+    unique_species = [species for species in tree_species if species not in found_species]
+    return render_template('collect.html', species_list=unique_species)
+
+@app.route('/collect/add', methods=['POST'])
+def add_tree():
+    species = request.form.get('species')
+    global tree_species
+    found_species = get_found_species()
+    print(species)
+    if species and species in tree_species and species not in found_species:
+        new_tree = Tree(species=species)
+        db.session.add(new_tree)
+        db.session.commit()
+    return redirect(url_for('collect_tree'))
+
+@app.route('/collect/previous')
+def previous_trees():
+    found = [
+        "okame cherry",
+        "patmore green ash",
+        "prariefire crabapple",
+        "akebono yoshino cherry",
+        "heritage oak",
+        "sargent cherry",
+        "robin hill serviceberry",
+        "royal raindrops crabapple",
+        "merlot european bird cherry",
+        "mt fuji cherry",
+        "snow goose cherry",
+        "prairie gold quaking aspen",
+        "wildfire black gum",
+        "presidential gold ginkgo",
+        "european mountain ash",
+        "emerald pagoda japanese snowbell",
+        "athena elm",
+        "prairie titan kentucky coffee tree",
+        "valley forge american elm",
+        "apricot",
+        "common fig",
+        "new horizon elm",
+        "pioneer elm",
+        "cherokee sweetgum",
+        "winter king green hawthorn",
+        "chinese fringetree",
+        "european/common pear",
+        "briotii ruby red horsechestnut",
+        "poplar",
+        "helene witch hazel",
+        "grandmaster sweetgum",
+        "natchez crapemyrtle",
+        "striped maple",
+        "sweetbay",
+        "korean oak",
+        "hickory",
+        "frontier elm",
+        "bunchberry dogwood",
+        "eastern hemlock",
+        "carolina silverbell",
+        "shantung maple",
+        "blue atlas cedar",
+        "crape myrtle",
+        "chokecherry",
+        "summer charm peking lilac",
+        "royal burgundy flowering cherry",
+        "flame amur maple",
+        "hybrid elm",
+        "green mountain silver linden",
+        "mcsentry american linden",
+        "sienna glen maple",
+        "brandywine red maple",
+        "first blush flowering cherry",
+        "legend american linden",
+        "bosque chinese elm",
+        "maple",
+        "imperial thornless honeylocust",
+        "globosa european dwarf cherry",
+        "ivory silk japanese tree lilac",
+        "triumph elm",
+        "crippsii golden hinoki cypress",
+        "pond cypress",
+        "japanese black pine",
+        "shagbark hickory",
+        "riversii european beech",
+        "shangri la ginkgo",
+        "gold rush dawn redwood",
+        "overcup oak",
+        "twowing silverbell",
+        "silver fir",
+        "pacific brilliance pin oak",
+        "morris debonair bald cypress",
+        "yellow birch",
+        "european alder",
+        "emerald sunshine elm",
+        "balsam fir",
+        "tamarack",
+        "oklahoma redbud",
+        "japanese stewartia",
+        "slippery elm",
+        "bitternut hickory",
+        "american chestnut",
+        "continental appeal american linden",
+        "common silverbell",
+        "happidaze sweetgum",
+        "prospector elm",
+        "scots pine",
+        "turkey oak",
+        "pignut hickory",
+        "white fir",
+        "red buckeye",
+        "beacon swamp white oak",
+        "devils walkingstick",
+        "northern catalpa",
+        "sweet birch",
+        "star magnolia",
+        "boxelder",
+        "american snowbell",
+        "sourwood",
+        "black maple",
+        "southern catalpa",
+        "canadian serviceberry",
+        "cockspur hawthorn",
+        "american witchhazel",
+        "oriental spruce",
+        "alternateleaf dogwood",
+        "golden glory cornelian cherry dogwood",
+        "european smoketree",
+        "crimson point cherry plum",
+        "chinese juniper",
+        "cardinal crabapple",
+        "canada red chokecherry",
+        "baumanni horsechestnut",
+        "forest pansy eastern redbud",
+        "autumn brilliance serviceberry",
+        "lilac chastetree",
+        "european beech",
+        "fort mcnair ruby red horsechestnut",
+        "chinese magnolia",
+        "bhutan pine",
+        "constellation dogwood",
+        "european turkey oak",
+        "horsechestnut",
+        "amur corktree",
+        "diane witch hazel",
+        "largeleaf linden",
+        "austrian pine",
+        "magnifica hackberry",
+        "cucumber tree",
+        "tupelo tower black gum",
+        "bowhall red maple",
+        "morton glossy elm",
+        "english elm",
+        "catalpa",
+        "common serviceberry",
+        "variegata zelkova",
+        "corinthian littleleaf linden",
+        "duraheat river birch",
+        "kwanzan flowering cherry",
+        "worplesdon sweetgum",
+        "starburst amur maackia",
+        "newport cherry plum",
+        "wireless zelkova",
+        "columnar ginkgo",
+        "harvest gold crabapple",
+        "autumn blaze red maple",
+        "red rage black gum",
+        "japanese snowbell",
+        "boulevard american linden",
+        "caucasian linden",
+        "european hackberry",
+        "norway spruce",
+        "windover gold ginkgo",
+        "praire sentinal hackberry",
+        "patriot elm",
+        "regal prince oak",
+        "jefferson elm",
+        "southern red oak",
+        "cornelian cherry",
+        "amur maple",
+        "english yew",
+        "white willow",
+        "red horsechestnut",
+        "sassafras",
+        "post oak",
+        "chinese crabapple",
+        "japanese flowering crabapple",
+        "bejing gold peking lilac",
+        "european white birch",
+        "autumnalis higan cherry",
+        "atlantic white cedar",
+        "princeton sentry ginkgo",
+        "yoshino cherry",
+        "bigtooth aspen",
+        "green pillar pin oak",
+        "southern magnolia",
+        "sargents apple",
+        "frank jr red maple",
+        "glenlevyn littleleaf linden",
+        "willow",
+        "spruce",
+        "silktree",
+        "ohio buckeye",
+        "japanese maple",
+        "ruby vase persian ironwood",
+        "rose lanterns goldenraintree",
+        "autumn gold ginkgo",
+        "chinese chestnut",
+        "state street miyabe maple",
+        "japanese cedar",
+        "quaking aspen",
+        "weeping willow",
+        "eastern cottonwood",
+        "fastigiata goldenraintree",
+        "japanese hornbeam",
+        "red pine",
+        "atlas cedar",
+        "eastern white pine",
+        "persian ironwood",
+        "snowcone japanese snowbell",
+        "eastern redcedar",
+        "american holly",
+        "allegheny serviceberry",
+        "peking tree lilac",
+        "appalachian red eastern redbud",
+        "shumards oak",
+        "heritage river birch",
+        "halka thornless honeylocust",
+        "fairmont ginkgo",
+        "shingle oak",
+        "tree of heaven",
+        "osage orange",
+        "shawnee brave bald cypress",
+        "slender silhouette sweetgum",
+        "columbia london planetree",
+        "mushashino zelkova",
+        "arborvitae",
+        "gold candle goldenraintree",
+        "espresso kentucky coffee tree",
+        "streetkeeper thornless honeylocust",
+        "blackgum",
+        "turkish hazelnut",
+        "katsura tree",
+        "allee chinese elm",
+        "silver lining silver linden",
+        "hedge maple",
+        "bur oak",
+        "skyline thornless honeylocust",
+        "tuliptree",
+        "amur maackia",
+        "ash",
+        "blue spruce",
+        "american hornbeam",
+        "douglasfir",
+        "white ash",
+        "chinkapin oak",
+        "greenspire littleleaf linden",
+        "village green zelkova",
+        "paperbark maple",
+        "live oak",
+        "oak",
+        "black oak",
+        "scarlet oak",
+        "hophornbeam",
+        "sycamore maple",
+        "black cherry",
+        "accolade elm",
+        "american sycamore",
+        "american beech",
+        "hawthorn",
+        "black walnut",
+        "regent japanese pagodatree",
+        "northern pin oak",
+        "common persimmon",
+        "dawn redwood",
+        "common hackberry",
+        "armstrong red maple",
+        "sugar maple",
+        "cherry",
+        "eastern redbud",
+        "autumn blaze freeman maple",
+        "moraine sweetgum",
+        "red sunset red maple",
+        "kentucky yellowwood",
+        "honeylocust",
+        "lagerstroemia",
+        "black locust",
+        "princeton american elm",
+        "green vase zelkova",
+        "october glory red maple",
+        "upright english oak",
+        "exclamation london planetree",
+        "flowering dogwood",
+        "magnolia",
+        "goldenrain tree",
+        "red maple",
+        "willow oak",
+        "common linden",
+        "not green leaf japanese flowering cherry",
+        "cherry plum",
+        "bald cypress",
+        "millstone japanese pagodatree",
+        "city sprite zelkova",
+        "fastigiata european hornbeam",
+        "homestead elm",
+        "white oak",
+        "japanese flowering cherry",
+        "crimson king norway maple",
+        "sawtooth oak",
+        "kousa dogwood",
+        "serviceberry",
+        "harvest gold mongolian linden",
+        "redmond american linden",
+        "japanese tree lilac",
+        "not green leaf norway maple",
+        "holly",
+        "hardy rubber tree",
+        "horse chestnut",
+        "sterling silver linden",
+        "freeman maple",
+        "silver maple",
+        "princesstree",
+        "apple",
+        "english oak",
+        "european hornbeam",
+        "northern red oak",
+        "norway maple",
+        "paper birch",
+        "japanese pagoda tree",
+        "green ash",
+        "river birch",
+        "silver linden",
+        "kentucky coffeetree",
+        "callery pear",
+        "frontyard american linden",
+        "american basswood",
+        "aristocrat callery pear",
+        "siberian elm",
+        "american elm",
+        "bloodgood london planetree",
+        "thornless honeylocust",
+        "chinese elm",
+        "japanese zelkova",
+        "green leaf japanese flowering cherry",
+        "pine",
+        "deodar cedar",
+        "swamp white oak",
+        "london planetree",
+        "magyar ginkgo",
+        "pin oak",
+        "littleleaf linden",
+        "maidenhair tree",
+        "mulberry",
+        "sweetgum"
+    ]
+    found.reverse()
+    found_species = get_found_species()
+    global tree_species
+    for species in found:
+        if species not in found_species and species in tree_species:
+            new_tree = Tree(species=species)
+            db.session.add(new_tree)
+    db.session.commit()
+    return "<h1>Previous trees added to the database.</h1>"
+
+def _species_color(idx):
+    hue = (idx * 0.618033988749895) % 1.0
+    sat = 0.72 if idx % 2 == 0 else 0.90
+    val = 0.85 if idx % 3 != 0 else 0.65
+    r, g, b = colorsys.hsv_to_rgb(hue, sat, val)
+    return f"#{int(r * 255):02x}{int(g * 255):02x}{int(b * 255):02x}"
+
+@app.route('/generate_map')
+def generate_new_map():
+    global all_trees_df
+    found = get_found_species()
+    df_filtered = all_trees_df[~all_trees_df['Species'].isin(found)]
+    # Convert the 'Location' column string to shapely Point geometry objects
+    df_geom = df_filtered.dropna(subset=['Location']).copy()
+    df_geom['Species'] = df_geom['Species'].fillna('unknown')
+    df_geom['geometry'] = df_geom['Location'].apply(loads)
+
+    # Assign a distinct hex color to each species using golden-ratio hue spacing
+    species_list = sorted(df_geom['Species'].unique())
+
+
+
+    species_colors = {sp: _species_color(i) for i, sp in enumerate(species_list)}
+    df_geom['color'] = df_geom['Species'].map(species_colors)
+
+    # Create a GeoDataFrame
+    gdf = gpd.GeoDataFrame(df_geom[['Species', 'color', 'geometry']], geometry='geometry', crs="EPSG:4326")
+
+    # Load NYC Borough boundaries directly from NYC Open Data
+    boroughs_url = "https://services5.arcgis.com/GfwDT8g9URgwZQTK/arcgis/rest/services/NYC_Borough_Boundary/FeatureServer/0/query?where=1%3D1&outFields=*&outSR=4326&f=geojson"
+    try:
+        boroughs = gpd.read_file(boroughs_url)
+    except Exception:
+        # Fallback to an alternate public GeoJSON if the direct portal URL fails
+        boroughs_url_alt = "https://raw.githubusercontent.com/dwillis/nyc-maps/master/boroughs.geojson"
+        boroughs = gpd.read_file(boroughs_url_alt)
+
+    # Reproject to match our tree coordinates (EPSG:4326)
+    boroughs = boroughs.to_crs(epsg=4326)
+
+    # Create interactive MapLibre map with OpenFreeMap streets
+    # Available styles: OpenFreeMap.POSITRON, OpenFreeMap.LIBERTY, OpenFreeMap.BRIGHT
+    m = Map(
+        MapOptions(
+            style=OpenFreeMap.POSITRON,
+            bounds=(-74.05, 40.6, -73.90, 40.75),
+        ),
+        height=700,
+    )
+
+    # Borough boundaries outline
+    m.add_source("boroughs", GeoJSONSource(data=json.loads(boroughs.to_json())))
+    m.add_layer(Layer(
+        id="boroughs-outline",
+        type=LayerType.LINE,
+        source="boroughs",
+        paint={"line-color": "gray", "line-width": 1.5},
+    ))
+
+    # Tree locations colored by species
+    m.add_source("trees", GeoJSONSource(data=json.loads(gdf.to_json())))
+    m.add_layer(Layer(
+        id="trees-points",
+        type=LayerType.CIRCLE,
+        source="trees",
+        paint={
+            "circle-radius": 3,
+            "circle-color": ["get", "color"],
+        },
+    ))
+    m.add_tooltip("trees-points", "Species")
+
+    output_file = os.path.abspath("./static/map.html")
+    m.save(output_file)
+    return redirect(url_for('map_view'))
+
+
+if __name__ == "__main__":
+    with app.app_context():  # Needed for DB operations
+        db.create_all()      # Creates the database and tables
+        prep_trees()
+    app.run(host='0.0.0.0', port=os.getenv('PORT', 5000), threaded=False)

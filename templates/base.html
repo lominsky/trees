@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Louis's Trees</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <h1>Tree Tracker</h1>
+    <div>
+        <a href="{{ url_for('map_view') }}">Missing Tree Map</a>
+        <a href="{{ url_for('collect_tree') }}">Collect Tree</a>
+        <a href="{{ url_for('rare', count=1) }}">Singletons</a>
+        <a href="{{ url_for('rare', count=2) }}">Dyads</a>
+        <a href="{{ url_for('rare', count=3) }}">Trios</a>
+        <a href="{{ url_for('rare', count=4) }}">Quads</a>
+
+    </div>
+    {% block content %}
+    {% endblock %}
+</body>
+</html>

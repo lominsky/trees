@@ -1,0 +1,5 @@
+{% extends "base.html" %}
+{% block content %}
+<h2>Missing Trees (<a href="{{ url_for('generate_new_map') }}">Regenerate</a>)</h2>
+<iframe src="{{ url_for('static', filename='map.html') }}" width="100%" height="620px"></iframe>
+{% endblock %}
