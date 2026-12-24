@@ -1,3 +1,5 @@
+import random
+
 from flask import Flask, render_template, request, url_for, redirect, jsonify
 from flask_sqlalchemy import SQLAlchemy
 from flask_login import UserMixin, login_user, login_required, logout_user, current_user, LoginManager
@@ -59,7 +61,15 @@ class User(UserMixin, db.Model):
 
 @app.route('/')
 def missing_trees():
-    return render_template("map.html", type="missing")
+    if current_user.is_authenticated:
+        return render_template("map.html", type="missing")
+    return redirect(url_for('species'))
+
+@app.route('/species')
+def species():
+    global tree_species
+    tree = request.args.get('tree', default=random.choice(tree_species), type=str)
+    return render_template('map.html', type="species", tree=tree, species_list=tree_species)
 
 @app.route('/rare')
 def rare():
@@ -105,13 +115,13 @@ def get_found_species():
 def collect_tree():
     global tree_species
     found_species = get_found_species()
-    unique_species = [species for species in tree_species if species not in found_species]
+    unique_species = [species.title() for species in tree_species if species not in found_species]
     return render_template('collect.html', species_list=unique_species)
 
 @login_required
 @app.route('/collect/add', methods=['POST'])
 def add_tree():
-    species = request.form.get('species')
+    species = request.form.get('species', default='', type=str).lower()
     global tree_species
     found_species = get_found_species()
     print(species)
@@ -495,7 +505,7 @@ def points(map_type):
         # print(f"[api/points] Returning {len(df_geom)} missing tree points")
 
         records = df_geom.to_dict('records')
-        features = [{"type": "Feature", "geometry": {"type": "Point", "coordinates": record['geometry'].coords[0]}, "properties": {"name": record['Species'], "color": record['color']}} for record in records]
+        features = [{"type": "Feature", "geometry": {"type": "Point", "coordinates": record['geometry'].coords[0]}, "properties": {"name": record['Species'].title(), "color": record['color']}} for record in records]
     elif map_type == "rare":
         count = request.args.get('count', default=1, type=int)
         if count < 1:
@@ -515,7 +525,16 @@ def points(map_type):
         # print(f"[api/points] Returning {len(df_geom)} rare tree points (count <= {count})")
 
         records = df_geom.to_dict('records')
-        features = [{"type": "Feature", "geometry": {"type": "Point", "coordinates": record['geometry'].coords[0]}, "properties": {"name": record['Species'], "color": record['color']}} for record in records]
+        features = [{"type": "Feature", "geometry": {"type": "Point", "coordinates": record['geometry'].coords[0]}, "properties": {"name": record['Species'].title(), "color": record['color']}} for record in records]
+    elif map_type == "species":
+        species = request.args.get('tree', default=random.choice(tree_species), type=str).lower()
+        df_filtered = all_trees_df[all_trees_df['Species'] == species]
+        df_geom = df_filtered.dropna(subset=['Location']).copy()
+        df_geom['Species'] = df_geom['Species'].fillna('unknown')
+        df_geom['geometry'] = df_geom['Location'].apply(loads)
+        df_geom['color'] = "#2f5d3a"
+        records = df_geom.to_dict('records')
+        features = [{"type": "Feature", "geometry": {"type": "Point", "coordinates": record['geometry'].coords[0]}, "properties": {"name": record['Species'].title(), "color": record['color']}} for record in records]
     elif map_type == "test":
         features = [
             {

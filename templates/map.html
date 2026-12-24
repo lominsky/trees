@@ -16,7 +16,26 @@
 {% if type == "missing" %}
     <h2>Missing Trees</h2>
 {% elif type == "rare" %}
-    <h2>Rare Trees ({{ count }} of each species)</h2>
+    <h2>Rare Trees</h2>
+
+    <form method="get" style="margin-bottom: 20px;">
+        <label for="count">Number of occurrences:</label>
+        <input type="number" id="count" name="count" min="1" max="9" value="{{ count }}">
+        <button type="submit">Update</button>
+    </form>
+{% elif type == "species" %}
+    <h2>Map by Species</h2>
+    <form method="get" style="margin-bottom: 20px;">
+        <label for="species">Species:</label>
+        <input style="width:200px;" type="text" id="species" name="tree" list="species-options" autocomplete="off" value="{{ tree | title }}" required>
+        <datalist id="species-options">
+            {% for species in species_list %}
+                <option value="{{ species | title }}">
+            {% endfor %}
+        </datalist>
+        <br>
+        <button type="submit">Submit</button>
+    </form>
 {% endif %}
 <div id="map"></div>
 
@@ -31,6 +50,7 @@
       const lat = position.coords.latitude;
       const lon = position.coords.longitude;
       location = [lat, lon];
+      console.log(location);
     },
     (error) => {
       console.error("Error getting location:", error.message);
@@ -47,9 +67,10 @@
   const config = {
     styleUrl: "https://tiles.openfreemap.org/styles/positron",
     center: location,
-    zoom: 11,
+    zoom: 12,
   };
 
+  console.log("config.center:", config.center);
   const map = new Map({
     container: "map",
     style: config.styleUrl,
@@ -58,7 +79,7 @@
   });
 
   map.on("load", async () => {
-    const res = await fetch("/api/points/{{ type }}{% if type == 'rare' %}?count={{ count }}{% endif %}");
+    const res = await fetch("/api/points/{{ type }}{% if type == 'rare' %}?count={{ count }}{% endif %}{% if type == 'species' %}?tree={{ tree }}{% endif %}");
     const data = await res.json();
 
     map.addSource("flask-points", {
@@ -71,7 +92,7 @@
       type: "circle",
       source: "flask-points",
       paint: {
-        "circle-radius": 5,
+        "circle-radius": 8,
         "circle-color": ["coalesce", ["get", "color"], "#0f766e"],
         "circle-stroke-width": 2,
         "circle-stroke-color": "#ffffff",

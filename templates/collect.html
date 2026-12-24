@@ -1,9 +1,14 @@
 {% extends 'base.html' %}
 {% block content %}
-<h1>Collect Tree Data</h1>
+<h2>Collect Tree Species</h2>
 <form method="POST" action="{{ url_for('add_tree') }}">
     <label for="species">Species:</label>
-    <input style="width:200px;" type="text" id="species" name="species" required readonly>
+    <input style="width:200px;" type="text" id="species" name="species" list="species-options" autocomplete="off" required>
+    <datalist id="species-options">
+        {% for species in species_list %}
+            <option value="{{ species | title}}">
+        {% endfor %}
+    </datalist>
     <br>
     <button type="submit">Submit</button>
 </form>
@@ -11,7 +16,7 @@
 <h2>Available Species ({{ species_list|length }} Remaining)</h2>
 <ul>
     {% for species in species_list %}
-        <li onclick="document.getElementById('species').value = this.innerText">{{ species }}</li>
+        <li onclick="document.getElementById('species').value = '{{ species }}'">{{ species }}</li>
     {% endfor %}
 </ul>
 {% endblock %}
