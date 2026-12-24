@@ -11,3 +11,4 @@ pandas
 geopandas
 maplibre
 maplibre[shiny]
+boto3

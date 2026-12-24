@@ -8,6 +8,9 @@ from maplibre import Map, MapOptions, Layer, LayerType
 from maplibre.basemaps import OpenFreeMap
 from maplibre.sources import GeoJSONSource
 from shapely.wkt import loads
+import boto3
+from botocore.config import Config
+from botocore.exceptions import BotoCoreError, ClientError
 
 db = SQLAlchemy()
 dotenv.load_dotenv()
@@ -34,6 +37,15 @@ db.init_app(app)
 TREE_CSV_PATH = os.getenv('TREE_CSV_PATH', 'trees.csv')
 print(f"[startup] Using TREE_CSV_PATH: {TREE_CSV_PATH}")
 
+s3_client = boto3.client(
+    "s3",
+    endpoint_url=os.getenv("S3_HOST"),
+    aws_access_key_id=os.getenv("AWS_ACCESS_KEY_ID"),
+    aws_secret_access_key=os.getenv("AWS_SECRET_ACCESS_KEY"),
+    region_name=os.getenv("AWS_REGION"),
+    config=Config(signature_version="s3v4", s3={"addressing_style": "path"})
+)
+
 all_trees_df = pd.DataFrame()
 tree_species = []
 
@@ -54,8 +66,12 @@ def rare(count):
     return render_template('rare.html', count=str(count))
 
 def prep_trees():
-    print(f"[prep_trees] Loading tree data from {TREE_CSV_PATH}")
-    df = pd.read_csv(TREE_CSV_PATH, engine="python")
+    # print(f"[prep_trees] Loading tree data from {TREE_CSV_PATH}")
+    obj = s3_client.get_object(Bucket="trees", Key="trees.csv")
+    print("[prep_trees] Loaded trees.csv from S3")
+    print(f"[prep_trees] Object size: {obj['ContentLength']} bytes")
+    df = pd.read_csv(obj["Body"], engine="python")
+    # df = pd.read_csv(TREE_CSV_PATH, engine="python")
     df[['Genus', 'Species']] = df['GenusSpecies'].str.split(' - ', expand=True)
     df = df[['OBJECTID', 'Species', 'Location']]
     df['Species'] = df['Species'].str.lower()
@@ -524,7 +540,8 @@ def generate_new_map():
     m.save(output_file)
     return redirect(url_for('map_view'))
 
-prep_trees()
+with app.app_context():  # Needed for DB operations
+    prep_trees()
 
 if __name__ == "__main__":
     with app.app_context():  # Needed for DB operations
