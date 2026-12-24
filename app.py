@@ -525,4 +525,5 @@ if __name__ == "__main__":
     with app.app_context():  # Needed for DB operations
         db.create_all()      # Creates the database and tables
         prep_trees()
+        generate_new_map()
     app.run(host='0.0.0.0', port=os.getenv('PORT', 5000), threaded=False)
