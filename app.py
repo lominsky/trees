@@ -1,16 +1,19 @@
 from flask import Flask, render_template, request, url_for, redirect, jsonify
 from flask_sqlalchemy import SQLAlchemy
-import dotenv, os, colorsys, pymysql, json
+from flask_login import UserMixin, login_user, login_required, logout_user, current_user, LoginManager
+import dotenv, os, colorsys, pymysql, json, requests
 from werkzeug.middleware.proxy_fix import ProxyFix
 import pandas as pd
 import geopandas as gpd
-from maplibre import Map, MapOptions, Layer, LayerType
-from maplibre.basemaps import OpenFreeMap
-from maplibre.sources import GeoJSONSource
 from shapely.wkt import loads
 import boto3
 from botocore.config import Config
-from botocore.exceptions import BotoCoreError, ClientError
+from oauthlib.oauth2 import WebApplicationClient
+
+oauth2_client_id = os.getenv("OAUTH2_CLIENT_ID", "")
+oauth2_client_secret = os.getenv("OAUTH2_CLIENT_SECRET", "")
+oauth2_discovery_url = os.getenv("OAUTH2_DISCOVERY_URL", "")
+client = WebApplicationClient(oauth2_client_id)
 
 db = SQLAlchemy()
 dotenv.load_dotenv()
@@ -28,14 +31,9 @@ DB_HOST = os.getenv('DB_HOST')
 DB_USER = os.getenv('DB_USER')
 DB_PASS = os.getenv('DB_PASS')
 DB_NAME = os.getenv('DB_NAME')
-# if os.environ.get('DEV_ENV', "DEV") == "DEV":
-#     DB_NAME = DB_NAME + "_dev"
 app.config['SQLALCHEMY_DATABASE_URI'] = f'mysql+pymysql://{DB_USER}:{DB_PASS}@{DB_HOST}/{DB_NAME}'
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 db.init_app(app)
-
-TREE_CSV_PATH = os.getenv('TREE_CSV_PATH', 'trees.csv')
-print(f"[startup] Using TREE_CSV_PATH: {TREE_CSV_PATH}")
 
 s3_client = boto3.client(
     "s3",
@@ -45,6 +43,8 @@ s3_client = boto3.client(
     region_name=os.getenv("AWS_REGION"),
     config=Config(signature_version="s3v4", s3={"addressing_style": "path"})
 )
+login_manager = LoginManager()
+login_manager.init_app(app)
 
 all_trees_df = pd.DataFrame()
 tree_species = []
@@ -53,8 +53,12 @@ class Tree(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     species = db.Column(db.String(100), nullable=False, unique=True)
 
+class User(UserMixin, db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    email = db.Column(db.String(150), unique=True, nullable=False)
+
 @app.route('/')
-def map_view():
+def missing_trees():
     return render_template("map.html", type="missing")
 
 @app.route('/rare')
@@ -69,8 +73,7 @@ def rare():
 def prep_trees():
     # print(f"[prep_trees] Loading tree data from {TREE_CSV_PATH}")
     obj = s3_client.get_object(Bucket="trees", Key="trees.csv")
-    print("[prep_trees] Loaded trees.csv from S3")
-    print(f"[prep_trees] Object size: {obj['ContentLength']} bytes")
+    print(f"[prep_trees] Loaded trees.csv from S3. Object size: {obj['ContentLength']/1024/1024:.2f} MB")
     df = pd.read_csv(obj["Body"], engine="python")
     # df = pd.read_csv(TREE_CSV_PATH, engine="python")
     df[['Genus', 'Species']] = df['GenusSpecies'].str.split(' - ', expand=True)
@@ -89,7 +92,6 @@ def prep_trees():
     tree_species = df['Species'].unique().tolist()
     tree_species = [str(species) for species in tree_species]
     tree_species.sort()
-    # generate_new_map()
 
 def get_found_species():
     global all_trees_df
@@ -98,6 +100,7 @@ def get_found_species():
     found.sort()
     return found
 
+@login_required
 @app.route('/collect')
 def collect_tree():
     global tree_species
@@ -105,6 +108,7 @@ def collect_tree():
     unique_species = [species for species in tree_species if species not in found_species]
     return render_template('collect.html', species_list=unique_species)
 
+@login_required
 @app.route('/collect/add', methods=['POST'])
 def add_tree():
     species = request.form.get('species')
@@ -117,6 +121,7 @@ def add_tree():
         db.session.commit()
     return redirect(url_for('collect_tree'))
 
+@login_required
 @app.route('/collect/previous')
 def previous_trees():
     found = [
@@ -487,7 +492,7 @@ def points(map_type):
         species_list = sorted(df_geom['Species'].unique())
         species_colors = {sp: _species_color(i) for i, sp in enumerate(species_list)}
         df_geom['color'] = df_geom['Species'].map(species_colors)
-        print(f"[api/points] Returning {len(df_geom)} missing tree points")
+        # print(f"[api/points] Returning {len(df_geom)} missing tree points")
 
         records = df_geom.to_dict('records')
         features = [{"type": "Feature", "geometry": {"type": "Point", "coordinates": record['geometry'].coords[0]}, "properties": {"name": record['Species'], "color": record['color']}} for record in records]
@@ -507,7 +512,7 @@ def points(map_type):
         species_list = sorted(df_geom['Species'].unique())
         species_colors = {sp: _species_color(i) for i, sp in enumerate(species_list)}
         df_geom['color'] = df_geom['Species'].map(species_colors)
-        print(f"[api/points] Returning {len(df_geom)} rare tree points (count <= {count})")
+        # print(f"[api/points] Returning {len(df_geom)} rare tree points (count <= {count})")
 
         records = df_geom.to_dict('records')
         features = [{"type": "Feature", "geometry": {"type": "Point", "coordinates": record['geometry'].coords[0]}, "properties": {"name": record['Species'], "color": record['color']}} for record in records]
@@ -524,12 +529,93 @@ def points(map_type):
                 "properties": {"name": "Brooklyn Bridge area", "category": "landmark", "color": "#FF0000"},
             },
         ]
-    print(map_type)
+    # print(map_type)
     geojson = {
         "type": "FeatureCollection",
         "features": features,
     }
     return jsonify(geojson)
+
+def get_provider_cfg():
+    return requests.get(oauth2_discovery_url, timeout=10).json()
+
+def is_local_request():
+    return request.host == f"localhost:{os.getenv('PORT', 5000)}"
+
+def build_external_url(endpoint):
+    redirect_uri = url_for(endpoint, _external=True)
+    return redirect_uri if is_local_request() else redirect_uri.replace("http://", "https://")
+
+@login_manager.user_loader
+def load_user(user_id):
+    return User.query.filter_by(id=user_id).first()
+
+@app.route('/login', methods=['GET', 'POST'])
+def login():
+    print("[login] Starting login process")
+    google_provider_cfg = get_provider_cfg()
+    request_uri = client.prepare_request_uri(
+        google_provider_cfg["authorization_endpoint"],
+        redirect_uri=build_external_url("login_callback"),
+        scope=["openid", "email", "profile"],
+    )
+    return redirect(request_uri)
+
+@app.route('/login/redirect')
+def login_callback():
+    code = request.args.get("code")
+    if not code:
+        return redirect(url_for("missing_trees"))
+
+    google_provider_cfg = get_provider_cfg()
+    token_endpoint = google_provider_cfg["token_endpoint"]
+
+    authorization_response = request.url if is_local_request() else request.url.replace("http://", "https://")
+    redirect_url = request.base_url if is_local_request() else request.base_url.replace("http://", "https://")
+
+    token_url, headers, body = client.prepare_token_request(
+        token_endpoint,
+        authorization_response=authorization_response,
+        redirect_url=redirect_url,
+        code=code,
+    )
+    token_response = requests.post(
+        token_url,
+        headers=headers,
+        data=body,
+        auth=(oauth2_client_id, oauth2_client_secret),
+        timeout=10,
+    )
+
+    client.parse_request_body_response(json.dumps(token_response.json()))
+    uri, headers, body = client.add_token(google_provider_cfg["userinfo_endpoint"])
+    userinfo_response = requests.get(
+        uri if is_local_request() else uri.replace("http://", "https://"),
+        headers=headers,
+        data=body,
+        timeout=10,
+    )
+
+    if userinfo_response.json().get("email"):
+        users_email = userinfo_response.json()["email"].lower()
+        user = User.query.filter_by(email=users_email).first()
+        if user is None:
+            print(f"[login] User not found: {users_email}")
+            return redirect(url_for("missing_trees"))
+        login_user(user)
+        return redirect(url_for("missing_trees"))
+
+    return redirect(url_for("missing_trees"))
+
+@app.route('/logout')
+@login_required
+def logout():
+    logout_user()
+    return redirect(url_for("missing_trees"))
+
+@app.route('/health')
+def health():
+    return jsonify({"status": "ok"}), 200
 
 with app.app_context():  # Needed for DB operations
     prep_trees()

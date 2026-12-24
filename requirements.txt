@@ -12,3 +12,5 @@ geopandas
 maplibre
 maplibre[shiny]
 boto3
+flask-login
+oauthlib
