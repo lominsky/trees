@@ -3,7 +3,6 @@ import json
 from flask import Flask, render_template, request, url_for, redirect
 from flask_sqlalchemy import SQLAlchemy
 import dotenv, os, colorsys, pymysql, json
-from maplibre.sources import GeoJSONSource
 from werkzeug.middleware.proxy_fix import ProxyFix
 import pandas as pd
 import geopandas as gpd
@@ -34,6 +33,8 @@ app.config['SQLALCHEMY_DATABASE_URI'] = f'mysql+pymysql://{DB_USER}:{DB_PASS}@{D
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 db.init_app(app)
 
+TREE_CSV_PATH = os.getenv('TREE_CSV_PATH', 'trees.csv')
+
 all_trees_df = pd.DataFrame()
 tree_species = []
 
@@ -54,7 +55,7 @@ def rare(count):
     return render_template('rare.html', count=str(count))
 
 def prep_trees():
-    df = pd.read_csv('trees.csv', engine="python")
+    df = pd.read_csv(TREE_CSV_PATH, engine="python")
     df[['Genus', 'Species']] = df['GenusSpecies'].str.split(' - ', expand=True)
     df = df[['OBJECTID', 'Species', 'Location']]
     df['Species'] = df['Species'].str.lower()
