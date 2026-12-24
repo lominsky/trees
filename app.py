@@ -32,6 +32,7 @@ app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
 db.init_app(app)
 
 TREE_CSV_PATH = os.getenv('TREE_CSV_PATH', 'trees.csv')
+print(f"[startup] Using TREE_CSV_PATH: {TREE_CSV_PATH}")
 
 all_trees_df = pd.DataFrame()
 tree_species = []
@@ -53,6 +54,7 @@ def rare(count):
     return render_template('rare.html', count=str(count))
 
 def prep_trees():
+    print(f"[prep_trees] Loading tree data from {TREE_CSV_PATH}")
     df = pd.read_csv(TREE_CSV_PATH, engine="python")
     df[['Genus', 'Species']] = df['GenusSpecies'].str.split(' - ', expand=True)
     df = df[['OBJECTID', 'Species', 'Location']]
@@ -63,6 +65,7 @@ def prep_trees():
     df = df[df['Species'] != 'nan']
     df = df[df['Species'].notnull()]
     df = df[df['Species'].notna()]
+    print(f"[prep_trees] Loaded {len(df)} trees from CSV")
     global all_trees_df
     global tree_species
     all_trees_df = df
