@@ -10,3 +10,4 @@ sentry-sdk
 pandas
 geopandas
 maplibre
+maplibre[shiny]
