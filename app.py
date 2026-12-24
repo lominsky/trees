@@ -111,25 +111,25 @@ def get_found_species():
     return found
 
 @login_required
-@app.route('/collect')
-def collect_tree():
+@app.route('/uncollected')
+def uncollected_species():
     global tree_species
     found_species = get_found_species()
     unique_species = [species.title() for species in tree_species if species not in found_species]
     return render_template('collect.html', species_list=unique_species)
 
-@login_required
-@app.route('/collect/add', methods=['POST'])
-def add_tree():
-    species = request.form.get('species', default='', type=str).lower()
-    global tree_species
-    found_species = get_found_species()
-    print(species)
-    if species and species in tree_species and species not in found_species:
-        new_tree = Tree(species=species)
-        db.session.add(new_tree)
-        db.session.commit()
-    return redirect(url_for('collect_tree'))
+# @login_required
+# @app.route('/collect/add', methods=['POST'])
+# def add_tree():
+#     species = request.form.get('species', default='', type=str).lower()
+#     global tree_species
+#     found_species = get_found_species()
+#     print(species)
+#     if species and species in tree_species and species not in found_species:
+#         new_tree = Tree(species=species)
+#         db.session.add(new_tree)
+#         db.session.commit()
+#     return redirect(url_for('collect_tree'))
 
 @login_required
 @app.route('/sync')

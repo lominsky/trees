@@ -1,19 +1,8 @@
 {% extends 'base.html' %}
 {% block content %}
-<h2>Collect Tree Species (<a href="{{ url_for('sync_trees') }}">Sync</a>)</h2>
-<form method="POST" action="{{ url_for('add_tree') }}">
-    <label for="species">Species:</label>
-    <input style="width:200px;" type="text" id="species" name="species" list="species-options" autocomplete="off" required>
-    <datalist id="species-options">
-        {% for species in species_list %}
-            <option value="{{ species | title}}">
-        {% endfor %}
-    </datalist>
-    <br>
-    <button type="submit">Submit</button>
-</form>
+<h2>Uncollected Tree Species ({{ species_list|length }})</h2>
+<h3><a href="{{ url_for('sync_trees') }}">Perform Sync</a></h3>
 
-<h2>Available Species ({{ species_list|length }} Remaining)</h2>
 <ul>
     {% for species in species_list %}
     <li><a href="{{ url_for('species', tree=species) }}">{{ species }}</a></li>
