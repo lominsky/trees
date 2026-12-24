@@ -42,35 +42,40 @@
 <script type="module">
   import { Map, Popup } from "https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/6.23.0/maplibre-gl.mjs";
 
-  let location = [-73.970104, 40.673907];
+  const defaultLocation = [-73.970104, 40.673907];
+  let locationFound = false;
 
-  if ("geolocation" in navigator) {
-  navigator.geolocation.getCurrentPosition(
-    (position) => {
-      const lat = position.coords.latitude;
-      const lon = position.coords.longitude;
-      location = [lat, lon];
-      console.log(location);
-    },
-    (error) => {
-      console.error("Error getting location:", error.message);
-    },
-    {
-      enableHighAccuracy: true, // Uses GPS if available (slower, uses more battery)
-      timeout: 10000,           // Max wait time in milliseconds
-      maximumAge: 0             // Do not use a cached position
-    }
-  );
-} else {
-  console.error("Geolocation is not supported by this browser.");
-}
+  function getLocation() {
+    return new Promise((resolve) => {
+      if (!("geolocation" in navigator)) {
+        console.error("Geolocation is not supported by this browser.");
+        resolve(defaultLocation);
+        return;
+      }
+      navigator.geolocation.getCurrentPosition(
+        (position) => {
+          resolve([position.coords.longitude, position.coords.latitude]);
+          locationFound = true;
+        },
+        (error) => {
+          console.error("Error getting location:", error.message);
+          resolve(defaultLocation);
+        },
+        {
+          enableHighAccuracy: true, // Uses GPS if available (slower, uses more battery)
+          timeout: 10000,           // Max wait time in milliseconds
+          maximumAge: 0             // Do not use a cached position
+        }
+      );
+    });
+  }
+
   const config = {
     styleUrl: "https://tiles.openfreemap.org/styles/positron",
-    center: location,
+    center: defaultLocation,
     zoom: 12,
   };
 
-  console.log("config.center:", config.center);
   const map = new Map({
     container: "map",
     style: config.styleUrl,
@@ -79,6 +84,14 @@
   });
 
   map.on("load", async () => {
+    const location = await getLocation();
+    map.setCenter(location);
+    if(locationFound) {
+      map.setZoom(14);
+    } else {
+      console.warn("Using default location due to geolocation error.");
+    }
+
     const res = await fetch("/api/points/{{ type }}{% if type == 'rare' %}?count={{ count }}{% endif %}{% if type == 'species' %}?tree={{ tree }}{% endif %}");
     const data = await res.json();
 

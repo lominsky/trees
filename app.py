@@ -512,7 +512,10 @@ def points(map_type):
             count = 1
         elif count > 9:
             count = 9
-        df_filtered = all_trees_df[~all_trees_df['Species'].isin(found)]
+        if current_user.is_authenticated:
+            df_filtered = all_trees_df[~all_trees_df['Species'].isin(found)]
+        else:
+            df_filtered = all_trees_df
         species_counts = df_filtered['Species'].value_counts()
         rare_species = species_counts[species_counts <= count].index.tolist()
         df_rare = df_filtered[df_filtered['Species'].isin(rare_species)]
