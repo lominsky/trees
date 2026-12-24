@@ -72,6 +72,7 @@ def prep_trees():
     tree_species = df['Species'].unique().tolist()
     tree_species = [str(species) for species in tree_species]
     tree_species.sort()
+    generate_new_map()
 
 def get_found_species():
     global all_trees_df
@@ -523,10 +524,9 @@ def generate_new_map():
     m.save(output_file)
     return redirect(url_for('map_view'))
 
+prep_trees()
 
 if __name__ == "__main__":
     with app.app_context():  # Needed for DB operations
         db.create_all()      # Creates the database and tables
-        prep_trees()
-        generate_new_map()
     app.run(host='0.0.0.0', port=os.getenv('PORT', 5000), threaded=False)
