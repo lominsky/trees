@@ -9,17 +9,15 @@
 <body>
     <h1>Tree Tracker</h1>
     <div>
-        <a href="{{ url_for('map_view') }}">Missing Tree Map</a>
-        <a href="{{ url_for('collect_tree') }}">Collect Tree</a>
-        <a href="{{ url_for('rare', count=1) }}">Singletons</a>
-        <a href="{{ url_for('rare', count=2) }}">Dyads</a>
-        <a href="{{ url_for('rare', count=3) }}">Triads</a>
-        <a href="{{ url_for('rare', count=4) }}">Tetrads</a>
-        <a href="{{ url_for('rare', count=5) }}">Pentads</a>
-        <a href="{{ url_for('rare', count=6) }}">Hexads</a>
-        <a href="{{ url_for('rare', count=7) }}">Heptads</a>
-        <a href="{{ url_for('rare', count=8) }}">Octads</a>
-
+        <a href="{{ url_for('species') }}">Species Map</a>
+        <a href="{{ url_for('rare') }}">Rare Species</a>
+        {% if current_user.is_authenticated %}
+            <a href="{{ url_for('missing_trees') }}">Missing Tree Map</a>
+            <a href="{{ url_for('collect_tree') }}">Collect Species</a>
+            <a href="{{ url_for('logout') }}">Logout</a>
+        {% else %}
+            <a href="{{ url_for('login') }}">Login</a>
+        {% endif %}
     </div>
     {% block content %}
     {% endblock %}
