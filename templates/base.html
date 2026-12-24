@@ -7,19 +7,25 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>
-    <h1>Tree Tracker</h1>
-    <div>
-        <a href="{{ url_for('species') }}">Species Map</a>
-        <a href="{{ url_for('rare') }}">Rare Species</a>
+    <header>
+        <h1>Tree Tracker</h1>
+        <nav>
+            <a href="{{ url_for('species') }}">Species Map</a>
+            <a href="{{ url_for('rare') }}">Rare Species</a>
+            {% if current_user.is_authenticated %}
+                <a href="{{ url_for('missing_trees') }}">Missing Tree Map</a>
+                <a href="{{ url_for('uncollected_species') }}">Collect Species</a>
+            {% endif %}
+        </nav>
+    </header>
+    {% block content %}
+    {% endblock %}
+    <footer>
         {% if current_user.is_authenticated %}
-            <a href="{{ url_for('missing_trees') }}">Missing Tree Map</a>
-            <a href="{{ url_for('uncollected_species') }}">Collect Species</a>
             <a href="{{ url_for('logout') }}">Logout</a>
         {% else %}
             <a href="{{ url_for('login') }}">Login</a>
         {% endif %}
-    </div>
-    {% block content %}
-    {% endblock %}
+    </footer>
 </body>
 </html>
