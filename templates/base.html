@@ -2,7 +2,8 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <title>Louis's Trees</title>
+    <title>{% block title %}Louis's Trees{% endblock %}</title>
+    {% block head %}{% endblock %}
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body>

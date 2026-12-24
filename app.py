@@ -1,4 +1,4 @@
-from flask import Flask, render_template, request, url_for, redirect
+from flask import Flask, render_template, request, url_for, redirect, jsonify
 from flask_sqlalchemy import SQLAlchemy
 import dotenv, os, colorsys, pymysql, json
 from werkzeug.middleware.proxy_fix import ProxyFix
@@ -55,15 +55,16 @@ class Tree(db.Model):
 
 @app.route('/')
 def map_view():
-    return render_template('map.html')
+    return render_template("map.html", type="missing")
 
-@app.route('/rare/<int:count>')
-def rare(count):
+@app.route('/rare')
+def rare():
+    count = request.args.get('count', default=1, type=int)
     if count < 1:
         count = 1
     elif count > 9:
         count = 9
-    return render_template('rare.html', count=str(count))
+    return render_template("map.html", type="rare", count=count)
 
 def prep_trees():
     # print(f"[prep_trees] Loading tree data from {TREE_CSV_PATH}")
@@ -88,7 +89,7 @@ def prep_trees():
     tree_species = df['Species'].unique().tolist()
     tree_species = [str(species) for species in tree_species]
     tree_species.sort()
-    generate_new_map()
+    # generate_new_map()
 
 def get_found_species():
     global all_trees_df
@@ -471,74 +472,64 @@ def _species_color(idx):
     r, g, b = colorsys.hsv_to_rgb(hue, sat, val)
     return f"#{int(r * 255):02x}{int(g * 255):02x}{int(b * 255):02x}"
 
-@app.route('/generate_map')
-def generate_new_map():
+@app.route("/api/points/<string:map_type>")
+def points(map_type):
     global all_trees_df
     found = get_found_species()
-    df_filtered = all_trees_df[~all_trees_df['Species'].isin(found)]
-    # Convert the 'Location' column string to shapely Point geometry objects
-    df_geom = df_filtered.dropna(subset=['Location']).copy()
-    df_geom['Species'] = df_geom['Species'].fillna('unknown')
-    df_geom['geometry'] = df_geom['Location'].apply(loads)
+    features = [],
+    if map_type == "missing":
+        df_filtered = all_trees_df[~all_trees_df['Species'].isin(found)]
+        # Convert the 'Location' column string to shapely Point geometry objects
+        df_geom = df_filtered.dropna(subset=['Location']).copy()
+        df_geom['Species'] = df_geom['Species'].fillna('unknown')
+        df_geom['geometry'] = df_geom['Location'].apply(loads)
+        # Assign a distinct hex color to each species using golden-ratio hue spacing
+        species_list = sorted(df_geom['Species'].unique())
+        species_colors = {sp: _species_color(i) for i, sp in enumerate(species_list)}
+        df_geom['color'] = df_geom['Species'].map(species_colors)
+        print(f"[api/points] Returning {len(df_geom)} missing tree points")
 
-    # Assign a distinct hex color to each species using golden-ratio hue spacing
-    species_list = sorted(df_geom['Species'].unique())
+        records = df_geom.to_dict('records')
+        features = [{"type": "Feature", "geometry": {"type": "Point", "coordinates": record['geometry'].coords[0]}, "properties": {"name": record['Species'], "color": record['color']}} for record in records]
+    elif map_type == "rare":
+        count = request.args.get('count', default=1, type=int)
+        if count < 1:
+            count = 1
+        elif count > 9:
+            count = 9
+        df_filtered = all_trees_df[~all_trees_df['Species'].isin(found)]
+        species_counts = df_filtered['Species'].value_counts()
+        rare_species = species_counts[species_counts <= count].index.tolist()
+        df_rare = df_filtered[df_filtered['Species'].isin(rare_species)]
+        df_geom = df_rare.dropna(subset=['Location']).copy()
+        df_geom['Species'] = df_geom['Species'].fillna('unknown')
+        df_geom['geometry'] = df_geom['Location'].apply(loads)
+        species_list = sorted(df_geom['Species'].unique())
+        species_colors = {sp: _species_color(i) for i, sp in enumerate(species_list)}
+        df_geom['color'] = df_geom['Species'].map(species_colors)
+        print(f"[api/points] Returning {len(df_geom)} rare tree points (count <= {count})")
 
-
-
-    species_colors = {sp: _species_color(i) for i, sp in enumerate(species_list)}
-    df_geom['color'] = df_geom['Species'].map(species_colors)
-
-    # Create a GeoDataFrame
-    gdf = gpd.GeoDataFrame(df_geom[['Species', 'color', 'geometry']], geometry='geometry', crs="EPSG:4326")
-
-    # Load NYC Borough boundaries directly from NYC Open Data
-    boroughs_url = "https://services5.arcgis.com/GfwDT8g9URgwZQTK/arcgis/rest/services/NYC_Borough_Boundary/FeatureServer/0/query?where=1%3D1&outFields=*&outSR=4326&f=geojson"
-    try:
-        boroughs = gpd.read_file(boroughs_url)
-    except Exception:
-        # Fallback to an alternate public GeoJSON if the direct portal URL fails
-        boroughs_url_alt = "https://raw.githubusercontent.com/dwillis/nyc-maps/master/boroughs.geojson"
-        boroughs = gpd.read_file(boroughs_url_alt)
-
-    # Reproject to match our tree coordinates (EPSG:4326)
-    boroughs = boroughs.to_crs(epsg=4326)
-
-    # Create interactive MapLibre map with OpenFreeMap streets
-    # Available styles: OpenFreeMap.POSITRON, OpenFreeMap.LIBERTY, OpenFreeMap.BRIGHT
-    m = Map(
-        MapOptions(
-            style=OpenFreeMap.POSITRON,
-            bounds=(-74.05, 40.6, -73.90, 40.75),
-        ),
-        height=700,
-    )
-
-    # Borough boundaries outline
-    m.add_source("boroughs", GeoJSONSource(data=json.loads(boroughs.to_json())))
-    m.add_layer(Layer(
-        id="boroughs-outline",
-        type=LayerType.LINE,
-        source="boroughs",
-        paint={"line-color": "gray", "line-width": 1.5},
-    ))
-
-    # Tree locations colored by species
-    m.add_source("trees", GeoJSONSource(data=json.loads(gdf.to_json())))
-    m.add_layer(Layer(
-        id="trees-points",
-        type=LayerType.CIRCLE,
-        source="trees",
-        paint={
-            "circle-radius": 3,
-            "circle-color": ["get", "color"],
-        },
-    ))
-    m.add_tooltip("trees-points", "Species")
-
-    output_file = os.path.abspath("./static/map.html")
-    m.save(output_file)
-    return redirect(url_for('map_view'))
+        records = df_geom.to_dict('records')
+        features = [{"type": "Feature", "geometry": {"type": "Point", "coordinates": record['geometry'].coords[0]}, "properties": {"name": record['Species'], "color": record['color']}} for record in records]
+    elif map_type == "test":
+        features = [
+            {
+                "type": "Feature",
+                "geometry": {"type": "Point", "coordinates": [-73.9857, 40.7484]},
+                "properties": {"name": "Midtown", "category": "hub", "color": "#00FF00"},
+            },
+            {
+                "type": "Feature",
+                "geometry": {"type": "Point", "coordinates": [-73.9969, 40.6892]},
+                "properties": {"name": "Brooklyn Bridge area", "category": "landmark", "color": "#FF0000"},
+            },
+        ]
+    print(map_type)
+    geojson = {
+        "type": "FeatureCollection",
+        "features": features,
+    }
+    return jsonify(geojson)
 
 with app.app_context():  # Needed for DB operations
     prep_trees()

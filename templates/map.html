@@ -1,5 +1,92 @@
 {% extends "base.html" %}
+
+{% block head %}
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/6.23.0/maplibre-gl.min.css"/>
+<style>
+#map {
+  margin: 0;
+  width: 100%;
+  height: 70vh;
+  min-height: 480px;
+}
+</style>
+{% endblock %}
+
 {% block content %}
-<h2>Missing Trees (<a href="{{ url_for('generate_new_map') }}">Regenerate</a>)</h2>
-<iframe src="{{ url_for('static', filename='map.html') }}" width="100%" height="620px"></iframe>
+{% if type == "missing" %}
+    <h2>Missing Trees</h2>
+{% elif type == "rare" %}
+    <h2>Rare Trees ({{ count }} of each species)</h2>
+{% endif %}
+<div id="map"></div>
+
+<script type="module">
+  import { Map, Popup } from "https://cdnjs.cloudflare.com/ajax/libs/maplibre-gl/6.23.0/maplibre-gl.mjs";
+
+  let location = [-73.970104, 40.673907];
+
+  if ("geolocation" in navigator) {
+  navigator.geolocation.getCurrentPosition(
+    (position) => {
+      const lat = position.coords.latitude;
+      const lon = position.coords.longitude;
+      location = [lat, lon];
+    },
+    (error) => {
+      console.error("Error getting location:", error.message);
+    },
+    {
+      enableHighAccuracy: true, // Uses GPS if available (slower, uses more battery)
+      timeout: 10000,           // Max wait time in milliseconds
+      maximumAge: 0             // Do not use a cached position
+    }
+  );
+} else {
+  console.error("Geolocation is not supported by this browser.");
+}
+  const config = {
+    styleUrl: "https://tiles.openfreemap.org/styles/positron",
+    center: location,
+    zoom: 11,
+  };
+
+  const map = new Map({
+    container: "map",
+    style: config.styleUrl,
+    center: config.center,
+    zoom: config.zoom,
+  });
+
+  map.on("load", async () => {
+    const res = await fetch("/api/points/{{ type }}{% if type == 'rare' %}?count={{ count }}{% endif %}");
+    const data = await res.json();
+
+    map.addSource("flask-points", {
+      type: "geojson",
+      data,
+    });
+
+    map.addLayer({
+      id: "flask-points-layer",
+      type: "circle",
+      source: "flask-points",
+      paint: {
+        "circle-radius": 5,
+        "circle-color": ["coalesce", ["get", "color"], "#0f766e"],
+        "circle-stroke-width": 2,
+        "circle-stroke-color": "#ffffff",
+      },
+    });
+
+    map.on("click", "flask-points-layer", (e) => {
+      const feature = e.features?.[0];
+      if (!feature) return;
+      new Popup()
+        .setLngLat(feature.geometry.coordinates)
+        .setText(feature.properties.name)
+        .addTo(map);
+    });
+  });
+</script>
+
 {% endblock %}
