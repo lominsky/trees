@@ -180,9 +180,9 @@ def _species_color(idx):
 @app.route("/api/points/<string:map_type>")
 def points(map_type):
     global all_trees_df
-    found = get_found_species()
     features = [],
     if map_type == "missing":
+        found = get_found_species()
         df_filtered = all_trees_df[~all_trees_df['Species'].isin(found)]
         # Convert the 'Location' column string to shapely Point geometry objects
         df_geom = df_filtered.dropna(subset=['Location']).copy()
@@ -203,6 +203,7 @@ def points(map_type):
         elif count > 9:
             count = 9
         if current_user.is_authenticated:
+            found = get_found_species()
             df_filtered = all_trees_df[~all_trees_df['Species'].isin(found)]
         else:
             df_filtered = all_trees_df
