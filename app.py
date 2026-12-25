@@ -51,6 +51,12 @@ login_manager.init_app(app)
 all_trees_df = pd.DataFrame()
 tree_species = []
 
+class Record(db.Model):
+    __tablename__ = "records"
+    OBJECTID = db.Column(db.Integer, primary_key=True)  # or db.BigInteger if IDs exceed 32-bit
+    Species = db.Column(db.String(120), nullable=True)
+    Location = db.Column(db.String(255), nullable=True)
+
 class Tree(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     species = db.Column(db.String(100), nullable=False, unique=True)
@@ -80,11 +86,11 @@ def rare():
         count = 9
     return render_template("map.html", type="rare", count=count)
 
-def prep_trees():
-    # print(f"[prep_trees] Loading tree data from {TREE_CSV_PATH}")
+def replace_db_table():
     obj = s3_client.get_object(Bucket="trees", Key="trees.csv")
-    print(f"[prep_trees] Loaded trees.csv from S3. Object size: {obj['ContentLength']/1024/1024:.2f} MB")
+    print(f"[prep_trees] Loaded trees.csv from S3. Object size: {obj['ContentLength'] / 1024 / 1024:.2f} MB")
     df = pd.read_csv(obj["Body"], engine="python")
+    df = df[df['TPStructure'] == 'Full']
     # df = pd.read_csv(TREE_CSV_PATH, engine="python")
     df[['Genus', 'Species']] = df['GenusSpecies'].str.split(' - ', expand=True)
     df = df[['OBJECTID', 'Species', 'Location']]
@@ -96,9 +102,20 @@ def prep_trees():
     df = df[df['Species'].notnull()]
     df = df[df['Species'].notna()]
     print(f"[prep_trees] Loaded {len(df)} trees from CSV")
+    df.to_sql(
+        name="records",  # Target table name
+        con=db.engine,  # Flask-SQLAlchemy engine
+        if_exists="replace",  # Options: 'fail', 'replace', 'append'
+        index=False  # Prevents writing the DataFrame index as a column
+    )
+
+def prep_trees():
+    # replace_db_table()
+    df = pd.read_sql_table('records', con=db.engine)
     global all_trees_df
     global tree_species
     all_trees_df = df
+    print(f"[prep_trees] Done. Loaded {len(df)} trees")
     tree_species = df['Species'].unique().tolist()
     tree_species = [str(species) for species in tree_species]
     tree_species.sort()
