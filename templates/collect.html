@@ -1,7 +1,6 @@
 {% extends 'base.html' %}
 {% block content %}
 <h2>Uncollected Tree Species ({{ species_list|length }})</h2>
-<h3><a href="{{ url_for('sync_trees') }}">Perform Sync</a></h3>
 
 <ul>
     {% for species in species_list %}

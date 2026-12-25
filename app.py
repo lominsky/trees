@@ -121,11 +121,10 @@ def prep_trees():
     tree_species.sort()
 
 def get_found_species():
-    global all_trees_df
-    found = Tree.query.all()
-    found = [str(tree.species) for tree in found]
-    found.sort()
-    return found
+    resp = requests.get(
+        "https://treehopper.xyz/api/cards/binder?user_identifier=eq0sc7jnnkrc&guest=e0f22c05-d761-481e-8ec1-588c76ca3626")
+    treelist = resp.json()
+    return [re.sub(r'[^a-z ]', '', tree['common'].lower()) for tree in treelist["tiles"] if tree["held"] > 0]
 
 @login_required
 @app.route('/uncollected')
