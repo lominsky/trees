@@ -195,7 +195,7 @@ def points(map_type):
         # print(f"[api/points] Returning {len(df_geom)} missing tree points")
 
         records = df_geom.to_dict('records')
-        features = [{"type": "Feature", "geometry": {"type": "Point", "coordinates": record['geometry'].coords[0]}, "properties": {"name": record['Species'].title(), "color": record['color']}} for record in records]
+        features = [{"type": "Feature", "geometry": {"type": "Point", "coordinates": record['geometry'].coords[0]}, "properties": {"name": f"<h3>{record['Species'].title()}</h3><p><a href='https://google.com/maps/place/{record['geometry'].coords[0][::-1]}' target='_blank'>Google Maps</a></p><p><a href='https://data.cityofnewyork.us/Environment/Forestry-Tree-Points/hn5i-inap/explore/query/SELECT%0A%20%20%60objectid%60%2C%0A%20%20%60dbh%60%2C%0A%20%20%60tpstructure%60%2C%0A%20%20%60tpcondition%60%2C%0A%20%20%60stumpdiameter%60%2C%0A%20%20%60plantingspaceglobalid%60%2C%0A%20%20%60geometry%60%2C%0A%20%20%60globalid%60%2C%0A%20%20%60genusspecies%60%2C%0A%20%20%60createddate%60%2C%0A%20%20%60updateddate%60%2C%0A%20%20%60planteddate%60%2C%0A%20%20%60riskrating%60%2C%0A%20%20%60riskratingdate%60%2C%0A%20%20%60location%60%0AWHERE%20%60objectid%60%20%3D%20{record['OBJECTID']}%0AORDER%20BY%20%60objectid%60%20ASC%20NULL%20LAST/page/filter' target='_blank'>NYC Open Data</a></p>", "color": record['color']}} for record in records]
     elif map_type == "rare":
         count = request.args.get('count', default=1, type=int)
         if count < 1:

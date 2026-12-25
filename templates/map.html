@@ -117,7 +117,7 @@
       if (!feature) return;
       new Popup()
         .setLngLat(feature.geometry.coordinates)
-        .setText(feature.properties.name)
+        .setHTML(feature.properties.name)
         .addTo(map);
     });
   });
