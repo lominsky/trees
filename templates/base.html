@@ -5,10 +5,11 @@
     <title>{% block title %}Louis's Trees{% endblock %}</title>
     {% block head %}{% endblock %}
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <link rel="icon" type="image/png" href="{{ url_for('static', filename='favicon.png') }}">
 </head>
 <body>
     <header>
-        <h1><a href="{{ url_for('missing_trees') }}">Tree Tracker</a></h1>
+        <h1><a href="{{ url_for('missing_trees') }}"><img src="{{ url_for('static', filename='favicon.png') }}" style="height:20px; margin-right:5px" alt="Tree Icon">Trees</a></h1>
         <nav>
             <a href="{{ url_for('species') }}">Species Map</a>
             <a href="{{ url_for('rare') }}">Rare Species</a>
